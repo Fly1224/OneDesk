@@ -11,7 +11,7 @@
 需要准备两台电脑：
 
 - **本机**：运行 Codex 桌面版或 DeepSeek Harness（DSH）桌面版，安装 CrossDesk MCP。
-- **远端电脑**：安装并运行 [CrossDesk](https://www.crossdesk.cn/)，保持在线，准备好客户端显示的 9 位设备 ID 和访问密码。按系统提示授予屏幕录制、辅助功能等权限，详见 [客户端使用指南](../../docs/USER_GUIDE.md)。
+- **远端电脑**：安装并运行 [CrossDesk](https://github.com/Fly1224/crossdesk/releases)，保持在线，准备好客户端显示的 9 位设备 ID 和访问密码。按系统提示授予屏幕录制、辅助功能等权限，详见 [客户端使用指南](../../docs/USER_GUIDE.md)。
 
 | 你使用的应用 | 本机需要准备什么 | 画面在哪里 |
 | --- | --- | --- |

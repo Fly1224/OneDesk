@@ -284,7 +284,7 @@ Pinch to zoom and use two fingers to pan the enlarged view. Native and browser c
 
 ## Native Android controller
 
-The Android client supports Android 8.0+ arm64 phones and tablets. Install the signed APK from the [website](https://www.crossdesk.cn/) or [GitHub Releases](https://github.com/kunkundi/crossdesk/releases). See the [Android build guide](../apps/android/README.md) (Chinese) to build it yourself.
+The Android client supports Android 8.0+ arm64 phones and tablets. Install the signed APK from the [GitHub Releases](https://github.com/Fly1224/crossdesk/releases). See the [Android build guide](../apps/android/README.md) (Chinese) to build it yourself.
 
 1. Run CrossDesk on the computer. Enter its device ID on the phone, connect, and enter its password.
 2. Choose relative mouse (trackpad) or absolute positioning in Settings. Use long-press for right-click, two fingers to scroll, and pinch to zoom. External keyboards and mice are supported.

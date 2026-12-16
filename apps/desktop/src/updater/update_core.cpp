@@ -147,7 +147,8 @@ std::string DownloadUrl(const std::string& manifest, const std::string& platform
     if (download.at("version") == version && download.at("filename") == filename &&
         download.at("url") == url) return url;
   } catch (const std::exception&) {}
-  return "https://onedesk.example.com";
+  // Empty when the manifest has no usable package for this installation.
+  return {};
 }
 
 std::string SignedDownload(const std::string& manifest, const std::string& platform) {

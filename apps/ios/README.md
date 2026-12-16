@@ -236,7 +236,7 @@ records the iOS tag and exact application/MiniRTC commits.
 Mobile releases keep the desktop `latest` tag and GitHub's latest release
 selection unchanged. After uploading the ZIP, the workflow merges its server
 URL, version and release date into `downloads.ios-arm64` in the shared
-`https://version.crossdesk.cn/version.json`.
+`https://desk.videodl.xyz/version.json`.
 This entry describes the unsigned download artifact; the iOS app checks the
 App Store listing for its own updates instead.
 Top-level desktop version information and other platforms' entries are retained.
