@@ -283,3 +283,97 @@ jobs:
           path: ${{ runner.temp }}/crossdesk-android/debug/*.apk
           if-no-files-found: error
           retention-days: 14
+
+  # Signing runs in its own job so the build job never receives the publishing key:
+  # third-party sources and Gradle dependencies never see the secrets.
+  sign:
+    name: Sign Android release APK
+    needs: build
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Check signing configuration
+        id: config
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        shell: bash
+        run: |
+          if [[ -n "${ANDROID_KEYSTORE_BASE64}" && -n "${ANDROID_KEYSTORE_PASSWORD}" \
+                && -n "${ANDROID_KEY_ALIAS}" && -n "${ANDROID_KEY_PASSWORD}" ]]; then
+            echo 'enabled=true' >> "${GITHUB_OUTPUT}"
+          else
+            echo 'enabled=false' >> "${GITHUB_OUTPUT}"
+            echo 'Android signing secrets are not configured; only the unsigned Release APK is published.' >> "${GITHUB_STEP_SUMMARY}"
+          fi
+
+      - name: Download unsigned Release APK
+        if: steps.config.outputs.enabled == 'true'
+        uses: actions/download-artifact@v8
+        with:
+          name: onedesk-android-arm64-unsigned-${{ needs.build.outputs.version }}
+          path: unsigned
+
+      - name: Set up Java
+        if: steps.config.outputs.enabled == 'true'
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android signing tools
+        if: steps.config.outputs.enabled == 'true'
+        uses: android-actions/setup-android@v3
+        with:
+          packages: "build-tools;36.0.0"
+
+      # Never checks out or executes application source while the key is present.
+      - name: Align, sign and verify Release APK
+        if: steps.config.outputs.enabled == 'true'
+        env:
+          APK_VERSION: ${{ needs.build.outputs.version }}
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        shell: bash
+        run: |
+          umask 077
+          signing_dir="$(mktemp -d "${RUNNER_TEMP}/crossdesk-signing.XXXXXX")"
+          trap 'rm -rf -- "${signing_dir}"' EXIT
+          printf '%s' "${ANDROID_KEYSTORE_BASE64}" | base64 --decode > "${signing_dir}/release.keystore"
+          tools="${ANDROID_HOME}/build-tools/36.0.0"
+          output="${RUNNER_TEMP}/crossdesk-android-signed"
+          mkdir -p "${output}"
+          "${tools}/zipalign" -P 16 -f -v 4 \
+            "unsigned/onedesk-android-arm64-unsigned-${APK_VERSION}.apk" \
+            "${signing_dir}/aligned.apk"
+          "${tools}/apksigner" sign \
+            --ks "${signing_dir}/release.keystore" --ks-type PKCS12 \
+            --ks-key-alias "${ANDROID_KEY_ALIAS}" \
+            --ks-pass env:ANDROID_KEYSTORE_PASSWORD --key-pass env:ANDROID_KEY_PASSWORD \
+            --out "${output}/onedesk-android-arm64-${APK_VERSION}.apk" \
+            "${signing_dir}/aligned.apk"
+          "${tools}/apksigner" verify --verbose --print-certs \
+            "${output}/onedesk-android-arm64-${APK_VERSION}.apk"
+          "${tools}/zipalign" -c -P 16 -v 4 \
+            "${output}/onedesk-android-arm64-${APK_VERSION}.apk"
+
+      - name: Upload signed Release APK
+        if: steps.config.outputs.enabled == 'true'
+        uses: actions/upload-artifact@v6
+        with:
+          name: onedesk-android-arm64-${{ needs.build.outputs.version }}
+          path: ${{ runner.temp }}/crossdesk-android-signed/*.apk
+          if-no-files-found: error
+
+      - name: Summarize signing
+        if: steps.config.outputs.enabled == 'true'
+        env:
+          APK_VERSION: ${{ needs.build.outputs.version }}
+        shell: bash
+        run: |
+          echo "Android ${APK_VERSION}: Release APK signed with the publishing key; signature and 16 KB ZIP alignment verified." >> "${GITHUB_STEP_SUMMARY}"

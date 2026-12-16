@@ -411,6 +411,7 @@ jobs:
     uses: ./.github/workflows/build-android.yml
     with:
       patch: ${{ inputs.patch || '0' }}
+    secrets: inherit
     permissions:
       contents: read
 
@@ -607,23 +608,10 @@ jobs:
           name: onedesk-win-x64-portable-${{ env.VERSION_NUM }}
           path: ${{ github.workspace }}/onedesk-win-x64-portable-${{ env.VERSION_NUM }}.zip
 
-  sign-android:
-    name: Sign Android release
-    needs: build-android
-    if: startsWith(github.ref, 'refs/tags/v')
-    uses: ./.github/workflows/sign-android.yml
-    with:
-      version: ${{ needs.build-android.outputs.version }}
-    secrets:
-      ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-      ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-      ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-      ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-
   release:
     name: Publish Release
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [prepare-version, build-linux, build-macos, build-ios, build-android, sign-android, build-windows-x64]
+    needs: [prepare-version, build-linux, build-macos, build-ios, build-android, build-windows-x64]
     runs-on: ubuntu-latest
     concurrency:
       group: publish-release-metadata
