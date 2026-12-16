@@ -1,0 +1,119 @@
+name: Publish build to the download server
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: "Actions run id whose onedesk-* artifacts should be published."
+        required: true
+        type: string
+      tag:
+        description: "Version tag recorded in the manifest, for example v1.7.6-20261216."
+        required: true
+        type: string
+      release_name:
+        description: "Optional release name shown to clients; defaults to the tag."
+        required: false
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  publish:
+    name: Publish artifacts and version.json
+    runs-on: ubuntu-24.04
+    concurrency:
+      group: publish-release-metadata
+      cancel-in-progress: false
+    env:
+      RELEASE_TAG: ${{ inputs.tag }}
+      RELEASE_NAME: ${{ inputs.release_name || inputs.tag }}
+    steps:
+      - name: Checkout publishing scripts
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ github.ref }}
+
+      - name: Download build artifacts
+        uses: actions/download-artifact@v8
+        with:
+          run-id: ${{ inputs.run_id }}
+          pattern: onedesk-*
+          path: release
+          merge-multiple: true
+          github-token: ${{ github.token }}
+
+      # Keep the server to installable packages only: drop CI debug builds and the
+      # unsigned Android APK once a signed one exists. The iOS archive is unsigned
+      # by design and must stay.
+      - name: Drop debug and unsigned Android artifacts
+        shell: bash
+        run: |
+          rm -f release/onedesk-*-debug-*
+          rm -f release/onedesk-android-arm64-unsigned-*
+          ls -l release
+
+      - name: Upload packages to the download server
+        uses: burnett01/rsync-deployments@5.2
+        with:
+          switches: -avzr --progress
+          path: release/*
+          remote_path: /var/www/onedesk/downloads/
+          remote_host: ${{ secrets.SERVER_HOST }}
+          remote_user: ${{ secrets.SERVER_USER }}
+          remote_key: ${{ secrets.SERVER_KEY }}
+
+      - name: Prepare release notes
+        shell: bash
+        run: |
+          python3 - <<'PY' > "${RUNNER_TEMP}/release-notes.md"
+          import json
+          from pathlib import Path
+          path = Path("apps/desktop/resources/release-notes.json")
+          data = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+          lines = ["## 更新内容", ""] + ["- " + item for item in data.get("zh-CN", [])]
+          lines += ["", "## What's new", ""] + ["- " + item for item in data.get("en-US", [])]
+          print("\n".join(lines))
+          PY
+          {
+            echo
+            echo "## Corresponding source"
+            echo
+            echo "Source for these binaries: ${RELEASE_TAG}."
+            echo "The Android arm64 Release APK is signed with the OneDesk publishing key and can be installed directly."
+          } >> "${RUNNER_TEMP}/release-notes.md"
+
+      - name: Download current version.json
+        shell: bash
+        run: |
+          curl --fail --silent --show-error --retry 3 --max-time 30 \
+            -H 'Cache-Control: no-cache' \
+            https://desk.videodl.xyz/version.json -o current-version.json
+
+      - name: Merge release version and download URLs
+        shell: bash
+        env:
+          CROSSDESK_UPDATE_PUBLIC_KEY: ${{ vars.CROSSDESK_UPDATE_PUBLIC_KEY }}
+          CROSSDESK_UPDATE_PRIVATE_KEY: ${{ secrets.CROSSDESK_UPDATE_PRIVATE_KEY }}
+        run: |
+          python3 .github/scripts/update_version_manifest.py \
+            --current current-version.json --output version.json --artifacts release \
+            --tag "${RELEASE_TAG}" --name "${RELEASE_NAME}" \
+            --notes "${RUNNER_TEMP}/release-notes.md"
+
+      - name: Upload version.json to the download server
+        uses: burnett01/rsync-deployments@5.2
+        with:
+          switches: -avzr
+          path: version.json
+          remote_path: /var/www/onedesk/
+          remote_host: ${{ secrets.SERVER_HOST }}
+          remote_user: ${{ secrets.SERVER_USER }}
+          remote_key: ${{ secrets.SERVER_KEY }}
+
+      - name: Summarize publish
+        shell: bash
+        run: |
+          echo "Published ${RELEASE_TAG} from build run ${{ inputs.run_id }}: packages on /var/www/onedesk/downloads, manifest updated at https://desk.videodl.xyz/version.json." >> "${GITHUB_STEP_SUMMARY}"
