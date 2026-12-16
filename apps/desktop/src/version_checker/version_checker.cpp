@@ -107,7 +107,7 @@ void ConfigureLinuxCaCerts(httplib::Client* cli) {
 }  // namespace
 
 std::optional<VersionInfo> CheckUpdate() {
-  httplib::Client cli("https://version.onedesk.example.com");
+  httplib::Client cli("https://desk.videodl.xyz");
 
   cli.set_connection_timeout(5);
   cli.set_read_timeout(5);

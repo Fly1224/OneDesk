@@ -12,7 +12,7 @@ import subprocess
 import tempfile
 
 
-DOWNLOAD_BASE = "https://downloads.onedesk.example.com/"
+DOWNLOAD_BASE = "https://desk.videodl.xyz/downloads/"
 ARTIFACTS = {
     "windows-x64": ("win-x64", "exe"),
     "windows-x64-portable": ("win-x64-portable", "zip"),
