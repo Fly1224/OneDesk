@@ -113,7 +113,7 @@ inline std::string EdidMonitorName(const std::wstring& monitor_device_path) {
     if (edid[offset] != 0 || edid[offset + 1] != 0 || edid[offset + 2] != 0) {
       continue;
     }
-    if ((edid[offset + 3] & 0x7f) != 0xfc) continue;
+    if (edid[offset + 3] != 0xfc) continue;
     std::string name;
     for (int index = offset + 5; index < offset + 18; ++index) {
       const char glyph = static_cast<char>(edid[index]);
