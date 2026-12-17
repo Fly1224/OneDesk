@@ -1008,10 +1008,15 @@ void ScreenCapturerWin::BuildCanonicalFromImpl() {
   // Attach the panel model (or connector type) once per topology build so the
   // controller can show a recognisable name instead of "\\.\DISPLAY1".
   const auto monitor_labels = QueryMonitorLabels();
+  for (const auto& entry : monitor_labels) {
+    LOG_INFO("Display label map: {} -> {}", entry.first, entry.second);
+  }
   for (auto& display : canonical_displays_) {
     if (!display.label.empty()) continue;
     const auto match = monitor_labels.find(display.name);
     if (match != monitor_labels.end()) display.label = match->second;
+    LOG_INFO("Display canonical: name={} label={}", display.name,
+             display.label);
   }
   backend_to_canonical_.clear();
   std::unordered_map<std::string, size_t> name_counts;

@@ -99,7 +99,10 @@ inline std::string EdidMonitorName(const std::wstring& monitor_device_path) {
       ERROR_SUCCESS) {
     return {};
   }
-  std::uint8_t edid[256] = {};
+  // EDID base block is 128 bytes and drivers append extension blocks, so the
+  // value can exceed 256 (384 is common). A small buffer makes
+  // RegQueryValueExW fail with ERROR_MORE_DATA and lose the name.
+  std::uint8_t edid[512] = {};
   DWORD size = sizeof(edid);
   DWORD type = 0;
   const LONG status =
