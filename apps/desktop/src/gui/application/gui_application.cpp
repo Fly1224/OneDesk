@@ -2377,11 +2377,19 @@ void GuiApplication::BindStreamCallbacks(StreamView& view) {
     window.set_maximized(maximize);
   });
   stream->on_switch_display([this, &view](int index) {
+    LOG_INFO("Display switch requested: index={}", index);
     const auto& props = view.session;
-    if (!props->peer_ || index < 0) return;
+    if (!props->peer_ || index < 0) {
+      LOG_INFO("Display switch dropped: no peer or bad index");
+      return;
+    }
     {
       std::lock_guard lock(props->remote_version_mutex_);
-      if (index >= static_cast<int>(props->display_info_list_.size())) return;
+      if (index >= static_cast<int>(props->display_info_list_.size())) {
+        LOG_INFO("Display switch dropped: index={} beyond {} known displays",
+                 index, props->display_info_list_.size());
+        return;
+      }
     }
     props->selected_display_ = index;
     view.window->global<ui::RemoteCursor>().invoke_reset();

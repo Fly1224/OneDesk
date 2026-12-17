@@ -1215,10 +1215,10 @@ export component StreamWindow inherits Window {
                     mouse-cursor: default;
                     clicked => {
                         root.close-control-menus();
-                        if index != root.selected-display {
-                            root.selected-display = index;
-                            root.switch-display(index);
-                        }
+                        // The runtime filters repeats and out-of-range indices;
+                        // always reporting keeps the strip honest about taps.
+                        root.selected-display = index;
+                        root.switch-display(index);
                     }
                     scroll-event(event) => { accept }
                 }
