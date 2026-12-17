@@ -1158,6 +1158,10 @@ export component StreamWindow inherits Window {
         // panels of the same size stay distinguishable.
         display-tabs := Rectangle {
             visible: root.display-tabs-visible;
+            // Own the strip's hit testing. Slint re-routes the button-up through
+            // a fresh hit test, and the video's pointer area must not win the
+            // strip back or the tab click never fires.
+            z: 10;
             y: 0px;
             width: parent.width;
             height: root.display-tabs-height;
