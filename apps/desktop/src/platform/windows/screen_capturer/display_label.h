@@ -40,7 +40,9 @@ inline std::string GetDisplayLabel(const std::wstring& wide_name) {
 }
 
 // Physical connector of an active output. Used when the panel exposes no EDID
-// model name, matching what users see on the monitor cable.
+// model name, matching what users see on the monitor cable. The SDK has no VGA
+// or USB members: analog VGA is reported as HD15, and USB display adapters
+// surface through other technologies, so they keep the device label.
 inline std::string MonitorInterfaceLabel(LONG technology) {
   switch (technology) {
     case DISPLAYCONFIG_OUTPUT_TECHNOLOGY_HDMI:
@@ -50,12 +52,10 @@ inline std::string MonitorInterfaceLabel(LONG technology) {
     case DISPLAYCONFIG_OUTPUT_TECHNOLOGY_DISPLAYPORT_EXTERNAL:
     case DISPLAYCONFIG_OUTPUT_TECHNOLOGY_DISPLAYPORT_EMBEDDED:
       return "DP";
-    case DISPLAYCONFIG_OUTPUT_TECHNOLOGY_VGA:
+    case DISPLAYCONFIG_OUTPUT_TECHNOLOGY_HD15:
       return "VGA";
     case DISPLAYCONFIG_OUTPUT_TECHNOLOGY_INTERNAL:
       return "Internal";
-    case DISPLAYCONFIG_OUTPUT_TECHNOLOGY_USB:
-      return "USB";
     case DISPLAYCONFIG_OUTPUT_TECHNOLOGY_UDI_EXTERNAL:
     case DISPLAYCONFIG_OUTPUT_TECHNOLOGY_UDI_EMBEDDED:
       return "UDI";
