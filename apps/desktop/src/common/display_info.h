@@ -34,6 +34,10 @@ class DisplayInfo {
 
   void* handle = nullptr;
   std::string name = "";
+  // Human readable monitor identity for the controller UI: the model reported
+  // by EDID, or the physical interface (HDMI/VGA/DP) when no model exists.
+  // Empty keeps the existing device label.
+  std::string label = "";
   bool is_primary = false;
   int left = 0;
   int top = 0;

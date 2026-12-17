@@ -1005,6 +1005,14 @@ void ScreenCapturerWin::BuildCanonicalFromImpl() {
   handle_to_canonical_index_.clear();
   stream_id_alias_.clear();
   canonical_displays_ = impl_->GetDisplayInfoList();
+  // Attach the panel model (or connector type) once per topology build so the
+  // controller can show a recognisable name instead of "\\.\DISPLAY1".
+  const auto monitor_labels = QueryMonitorLabels();
+  for (auto& display : canonical_displays_) {
+    if (!display.label.empty()) continue;
+    const auto match = monitor_labels.find(display.name);
+    if (match != monitor_labels.end()) display.label = match->second;
+  }
   backend_to_canonical_.clear();
   std::unordered_map<std::string, size_t> name_counts;
   for (const auto& display : canonical_displays_) {

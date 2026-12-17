@@ -409,6 +409,12 @@ export component StreamWindow inherits Window {
     callback dismiss-remote-update;
     in property <[string]> displays;
     in-out property <int> selected-display: 0;
+    // A persistent strip replaces hunting through the toolbar menu once the
+    // host exposes more than one display. Single-display sessions keep the
+    // video flush against the title bar and fullscreen gives the pixels back.
+    private property <bool> display-tabs-visible:
+        root.displays.length > 1 && !root.fullscreen-enabled;
+    private property <length> display-tabs-height: root.display-tabs-visible ? 44px : 0px;
     in property <bool> mouse-control-enabled: true;
     in property <bool> privacy-visible: true;
     in property <bool> privacy-can-toggle: false;
@@ -1147,8 +1153,82 @@ export component StreamWindow inherits Window {
             background: root.native-video-enabled ? transparent : black;
             clip: true;
 
-        video := Rectangle {
+        // The host topology is switched right here: one tab per remote display,
+        // labelled with the model name or connector the host reported so two
+        // panels of the same size stay distinguishable.
+        display-tabs := Rectangle {
+            visible: root.display-tabs-visible;
             y: 0px;
+            width: parent.width;
+            height: root.display-tabs-height;
+            background: UiSurface.edge;
+            clip: true;
+
+            private property <length> tabs-padding: 8px;
+            private property <length> tab-gap: 4px;
+            // Share the strip evenly while the tabs still fit a readable width.
+            private property <length> tab-width: max(0px, min(220px,
+                (parent.width - 2 * self.tabs-padding
+                    - (root.displays.length - 1) * self.tab-gap) / root.displays.length));
+
+            for display[index] in root.displays: Rectangle {
+                x: display-tabs.tabs-padding + index * (display-tabs.tab-width + display-tabs.tab-gap);
+                y: 0px;
+                width: display-tabs.tab-width;
+                height: parent.height;
+                background: index == root.selected-display
+                    ? (tab-touch.pressed ? ControlStyle.selected-pressed
+                        : tab-touch.has-hover ? ControlStyle.selected-hover : white)
+                    : tab-touch.pressed ? ControlStyle.pressed
+                    : tab-touch.has-hover ? ControlStyle.hover : transparent;
+                accessible-role: button;
+                accessible-label: display;
+                Text {
+                    x: 10px;
+                    width: 16px;
+                    height: parent.height;
+                    text: FontAwesomeIcons.display;
+                    color: index == root.selected-display ? ControlStyle.selected-text
+                        : tab-touch.has-hover ? #30343b : #59636d;
+                    font-family: "Font Awesome 6 Free";
+                    font-weight: 900;
+                    font-size: 13px;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+                Text {
+                    x: 32px;
+                    width: parent.width - 42px;
+                    height: parent.height;
+                    text: display;
+                    color: index == root.selected-display ? #30343b : #59636d;
+                    font-weight: index == root.selected-display ? 600 : 400;
+                    font-size: ImGuiFontStyle.body;
+                    overflow: elide;
+                    vertical-alignment: center;
+                }
+                if index == root.selected-display: Rectangle {
+                    y: parent.height - 2px;
+                    width: parent.width;
+                    height: 2px;
+                    background: ControlStyle.selected-text;
+                }
+                tab-touch := TouchArea {
+                    mouse-cursor: default;
+                    clicked => {
+                        root.close-control-menus();
+                        if index != root.selected-display {
+                            root.selected-display = index;
+                            root.switch-display(index);
+                        }
+                    }
+                    scroll-event(event) => { accept }
+                }
+            }
+        }
+
+        video := Rectangle {
+            y: root.display-tabs-height;
             height: parent.height - self.y;
             background: root.native-video-enabled ? transparent : black;
             clip: true;

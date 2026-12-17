@@ -893,7 +893,8 @@ std::vector<HostDisplay> SessionDeviceManager::host_display_list() const {
   std::vector<HostDisplay> displays;
   displays.reserve(display_info_list_.size());
   for (const auto &display : display_info_list_) {
-    displays.push_back({display.name, display.left, display.top, display.right,
+    displays.push_back({display.label.empty() ? display.name : display.label,
+                        display.left, display.top, display.right,
                         display.bottom});
   }
   return displays;
