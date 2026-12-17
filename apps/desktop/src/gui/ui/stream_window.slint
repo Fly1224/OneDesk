@@ -1165,7 +1165,7 @@ export component StreamWindow inherits Window {
             clip: true;
 
             private property <length> tabs-padding: 8px;
-            private property <length> tab-gap: 4px;
+            private property <length> tab-gap: 8px;
             // Share the strip evenly while the tabs still fit a readable width.
             private property <length> tab-width: max(0px, min(220px,
                 (parent.width - 2 * self.tabs-padding
@@ -1173,9 +1173,13 @@ export component StreamWindow inherits Window {
 
             for display[index] in root.displays: Rectangle {
                 x: display-tabs.tabs-padding + index * (display-tabs.tab-width + display-tabs.tab-gap);
-                y: 0px;
+                y: 6px;
                 width: display-tabs.tab-width;
-                height: parent.height;
+                height: parent.height - 12px;
+                // Floating pill like the UU Remote reference: fully rounded on
+                // all corners, lifted off the strip by an even margin, and the
+                // selected tab is the white block. No underline bar.
+                border-radius: UiRadius.surface;
                 background: index == root.selected-display
                     ? (tab-touch.pressed ? ControlStyle.selected-pressed
                         : tab-touch.has-hover ? ControlStyle.selected-hover : white)
@@ -1184,7 +1188,7 @@ export component StreamWindow inherits Window {
                 accessible-role: button;
                 accessible-label: display;
                 Text {
-                    x: 10px;
+                    x: 12px;
                     width: 16px;
                     height: parent.height;
                     text: FontAwesomeIcons.display;
@@ -1197,8 +1201,8 @@ export component StreamWindow inherits Window {
                     vertical-alignment: center;
                 }
                 Text {
-                    x: 32px;
-                    width: parent.width - 42px;
+                    x: 34px;
+                    width: parent.width - 44px;
                     height: parent.height;
                     text: display;
                     color: index == root.selected-display ? #30343b : #59636d;
@@ -1206,12 +1210,6 @@ export component StreamWindow inherits Window {
                     font-size: ImGuiFontStyle.body;
                     overflow: elide;
                     vertical-alignment: center;
-                }
-                if index == root.selected-display: Rectangle {
-                    y: parent.height - 2px;
-                    width: parent.width;
-                    height: 2px;
-                    background: ControlStyle.selected-text;
                 }
                 tab-touch := TouchArea {
                     mouse-cursor: default;
