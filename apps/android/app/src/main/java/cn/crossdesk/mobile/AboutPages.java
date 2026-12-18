@@ -13,6 +13,9 @@ import static cn.crossdesk.mobile.MobileUi.*;
 
 /** Mirrors the iOS About / component / source / document navigation. */
 final class AboutPages {
+    // crossdesk.cn 官网入口默认对所有用户隐藏；恢复时改为 true 即可。
+    // Hidden crossdesk.cn homepage entry: set to true to restore the update link row.
+    private static final boolean SHOW_WEBSITE_LINK = false;
     private final MainActivity activity;
     private final MobileUi ui;
     private final Runnable settings;
@@ -44,7 +47,7 @@ final class AboutPages {
     }
     void renderUpdates(){
         if(updateStatus==null)return;
-        updateRow.setVisibility(updates.updateAvailable()?View.VISIBLE:View.GONE);
+        updateRow.setVisibility(SHOW_WEBSITE_LINK&&updates.updateAvailable()?View.VISIBLE:View.GONE);
         updateLink.setText(L10n.format("新版本可用：v{0}",updates.availableVersion));
         String status=!activity.hasNetworkConsent()?L10n.tr("完成隐私授权后可检查更新"):switch(updates.status){
             case CHECKING -> L10n.tr("正在检查更新…");

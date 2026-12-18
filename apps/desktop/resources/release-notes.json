@@ -1,50 +1,70 @@
 {
   "zh-CN": [
+    "应用图标留白缩小：exe、任务栏、标题栏、安装包和快捷方式统一换用新版图标，周围不再有大块白边。",
+    "新版本提示和「关于」页不再显示外部官网链接。",
     "每台远程设备都有独立的控制窗口，再次连接时会恢复上次的窗口大小。",
     "macOS 和 Windows 的隐私屏幕新增纯黑模式，可在设置中开启。",
     "远程控制悬浮按钮在空闲三秒后自动淡出并收起，减少对远程画面的遮挡。"
   ],
   "en-US": [
+    "App icon margins reduced: the executable, taskbar, title bar, installer and shortcuts now share the updated icon without the large white padding.",
+    "The external website link is no longer shown in the update prompt or About page.",
     "Each remote device opens in its own control window. Reconnecting restores the window size last used for that device.",
     "On macOS and Windows, you can now choose a solid black privacy screen in Settings.",
     "The floating remote control button fades and retracts after three seconds of inactivity."
   ],
   "zh-Hant": [
+    "應用圖示留白縮小：執行檔、工作列、標題列、安裝程式與捷徑統一換用新版圖示，周圍不再有大塊白邊。",
+    "新版本提示與「關於」頁面不再顯示外部官網連結。",
     "每部遠端裝置都有獨立的控制視窗，再次連線時會還原上次的視窗大小。",
     "macOS 和 Windows 的隱私畫面新增全黑模式，可在設定中開啟。",
     "遠端控制浮動按鈕會在閒置三秒後自動淡出並收起，減少對遠端畫面的遮擋。"
   ],
   "ru-RU": [
+    "Значок приложения стал крупнее: исполняемый файл, панель задач, заголовок окна, установщик и ярлыки теперь используют обновлённый значок без больших белых полей.",
+    "В окне новой версии и на странице «О программе» больше не показывается внешняя ссылка на сайт.",
     "Для каждого устройства открывается отдельное окно управления. При повторном подключении восстанавливается его прежний размер.",
     "В настройках macOS и Windows теперь можно выбрать полностью чёрный экран конфиденциальности.",
     "Плавающая кнопка управления плавно исчезает и сворачивается после трёх секунд бездействия."
   ],
   "ja": [
+    "アプリアイコンの余白を縮小しました。実行ファイル、タスクバー、タイトルバー、インストーラー、ショートカットが刷新されたアイコンに統一され、大きな白い余白がなくなりました。",
+    "新しいバージョンの案内と「このアプリについて」画面から外部サイトへのリンクを削除しました。",
     "リモートデバイスごとに個別の操作ウィンドウが開きます。再接続すると前回のウィンドウサイズに戻ります。",
     "macOS と Windows で、プライバシースクリーンを黒一色に設定できるようになりました。",
     "操作がない状態が 3 秒続くと、フローティング操作ボタンがフェードアウトして折りたたまれます。"
   ],
   "ko": [
+    "앱 아이콘 여백을 줄였습니다. 실행 파일, 작업 표시줄, 제목 표시줄, 설치 관리자, 바로 가기가 커진 새 아이콘으로 통일되어 큰 흰색 여백이 사라졌습니다.",
+    "새 버전 안내와 정보 화면에서 외부 웹사이트 링크를 더 이상 표시하지 않습니다.",
     "원격 기기마다 별도의 제어 창이 열립니다. 다시 연결하면 해당 기기에서 마지막으로 사용한 창 크기가 복원됩니다.",
     "macOS와 Windows 설정에서 개인 정보 보호 화면을 검은색 단색으로 표시할 수 있습니다.",
     "3초 동안 조작하지 않으면 플로팅 제어 버튼이 서서히 흐려지면서 접힙니다."
   ],
   "de": [
+    "App-Symbol mit kleinerem Rand: Programmdatei, Taskleiste, Titelleiste, Installer und Verknüpfungen nutzen jetzt das überarbeitete Symbol ohne großen weißen Rand.",
+    "Der Hinweis auf eine neue Version und die Info-Seite zeigen keinen externen Website-Link mehr.",
     "Jedes entfernte Gerät öffnet sich in einem eigenen Steuerungsfenster. Beim erneuten Verbinden wird die letzte Fenstergröße wiederhergestellt.",
     "Unter macOS und Windows lässt sich in den Einstellungen ein vollständig schwarzer Sichtschutz wählen.",
     "Die schwebende Schaltfläche zur Fernsteuerung wird nach drei Sekunden Inaktivität ausgeblendet und eingeklappt."
   ],
   "fr": [
+    "Icône d'application avec marges réduites : l'exécutable, la barre des tâches, la barre de titre, l'installateur et les raccourcis utilisent désormais la nouvelle icône, sans grande bordure blanche.",
+    "La fenêtre de nouvelle version et la page À propos n'affichent plus de lien externe vers un site.",
     "Chaque appareil distant dispose de sa propre fenêtre de contrôle. À la reconnexion, elle retrouve sa taille précédente.",
     "Sous macOS et Windows, les réglages permettent désormais de choisir un écran de confidentialité entièrement noir.",
     "Le bouton de contrôle flottant s’estompe et se replie après trois secondes d’inactivité."
   ],
   "es": [
+    "Icono de la aplicación con menos margen: el ejecutable, la barra de tareas, la barra de título, el instalador y los accesos directos usan ahora el icono renovado sin un gran borde blanco.",
+    "El aviso de nueva versión y la página Acerca de ya no muestran un enlace externo a un sitio web.",
     "Cada dispositivo remoto se abre en su propia ventana de control. Al volver a conectarte, se recupera el tamaño anterior de esa ventana.",
     "En macOS y Windows puedes elegir una pantalla de privacidad completamente negra en los ajustes.",
     "El botón flotante de control remoto se atenúa y se repliega tras tres segundos de inactividad."
   ],
   "pt-BR": [
+    "Ícone do aplicativo com menos margem: o executável, a barra de tarefas, a barra de título, o instalador e os atalhos agora usam o ícone renovado, sem a grande borda branca.",
+    "O aviso de nova versão e a página Sobre não mostram mais um link externo para um site.",
     "Cada dispositivo remoto abre em sua própria janela de controle. Ao reconectar, a janela volta ao tamanho usado anteriormente.",
     "No macOS e no Windows, agora é possível escolher uma tela de privacidade totalmente preta nas configurações.",
     "O botão flutuante de controle remoto esmaece e se recolhe após três segundos de inatividade."

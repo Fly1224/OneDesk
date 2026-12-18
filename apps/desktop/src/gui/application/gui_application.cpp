@@ -2161,6 +2161,8 @@ void GuiApplication::BindMainCallbacks(bool gallery_window) {
     }
 #endif
   });
+  // Kept for a low-cost restore: the update prompt entry is hidden by default
+  // via MainWindow.show-website-entry in main_window.slint.
   main->on_open_website([this] { OpenUrl("https://github.com/Fly1224/crossdesk"); });
   main->on_open_feedback_github([this, main] {
     if (!OpenUrl("https://github.com/Fly1224/crossdesk/issues/new/choose")) {

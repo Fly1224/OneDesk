@@ -9,6 +9,10 @@ import { AnnouncementSpan, announcementSpans } from '../mobile/AnnouncementText'
 import { util } from '@kit.ArkTS';
 import { KeyboardAvoidMode } from '@kit.ArkUI';
 
+// crossdesk.cn 官网入口默认对所有用户隐藏；恢复时改为 true 即可。
+// Hidden crossdesk.cn homepage entry: set to true to restore the update link row.
+const SHOW_WEBSITE_LINK: boolean = false;
+
 interface LicenseDocument { title: string; asset: string; sha256?: string; }
 interface LicenseComponent { id: string; name: string; license: string; version: string; sourceURL: string; documents: LicenseDocument[]; }
 interface LicenseCatalog { components: LicenseComponent[]; }
@@ -403,7 +407,7 @@ struct Mobile {
     Column() {
       Column() {
         this.ValueRow(tr("版本"), this.state.version)
-        if (this.state.update) { this.Rule(); this.SettingRow(tr("新版本可用"), `v${this.state.update}`, () => this.controller?.platform.openLink('https://crossdesk.cn')) }
+        if (this.state.update && SHOW_WEBSITE_LINK) { this.Rule(); this.SettingRow(tr("新版本可用"), `v${this.state.update}`, () => this.controller?.platform.openLink('https://crossdesk.cn')) }
         if (this.state.updateStatus) { this.Footer(this.state.updateStatus) }
         this.Rule()
         this.Action(tr("检查更新"), () => this.controller?.checkLocal(true))
