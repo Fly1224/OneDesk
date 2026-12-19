@@ -126,3 +126,94 @@ index 3efb7ce..bdde7c5 100644
    }
    return 0;
  }
+@@ -4126,8 +4167,15 @@ void IceTransportController::UpdateFecProtection() {
+       if (active(c)) {
+         c->fec_last_active_ms = now_ms;
+         config = c->fec_controller.Update(mode, network);
++        // Do not feed the measured payload fraction into the encoder budget:
++        // a static screen has tiny packets (low payload fraction) while motion
++        // has full packets (high payload fraction), so using the instantaneous
++        // value swung the budget by ~300 kbps on every content change and
++        // forced an NVENC reconfigure just when motion started. Reserve a flat
++        // 6% for RTP/SRTP headers instead.
++        constexpr double kAssumedVideoPayloadFraction = 0.94;
+         config = AllocateFecBudget(config, share,
+-                                   network.feedback.payload_fraction,
++                                   kAssumedVideoPayloadFraction,
+                                    protection_fraction);
+         media_total += config.media_bitrate_bps;
+         fec_total += config.fec_bitrate_bps;
+@@ -4497,6 +4545,33 @@ bool IceTransportController::Process() {
+     return false;
+   }
+ 
++  const int64_t now_ms = clock_->CurrentTimeMs();
++  {
++    std::unique_lock<std::shared_mutex> lock(stream_senders_mutex_);
++    if (video_resolution_pending_ &&
++        now_ms - pending_video_resolution_since_ms_ >= 350) {
++      video_resolution_pending_ = false;
++      const int old_width = video_resolution_width_;
++      const int old_height = video_resolution_height_;
++      video_resolution_width_ = pending_video_resolution_width_;
++      video_resolution_height_ = pending_video_resolution_height_;
++      LOG_INFO("Video resolution bound expanded: {}x{} -> {}x{}",
++               old_width, old_height, video_resolution_width_,
++               video_resolution_height_);
++      for (auto& [name, context] : stream_senders_) {
++        if (!context || context->type != StreamType::kVideo) continue;
++        ++context->video_settings_generation;
++        context->video_rate_control.Reset();
++        context->source_width = context->source_height = 0;
++        context->target_width.reset();
++        context->target_height.reset();
++        context->mapped_target_width.reset();
++        context->mapped_target_height.reset();
++        FullIntraRequest(name);
++      }
++    }
++  }
++
+   if (task_queue_cc_ && controller_) {
+     task_queue_cc_->PostTask([this]() mutable {
+       webrtc::ProcessInterval msg;
+@@ -4505,7 +4580,6 @@ bool IceTransportController::Process() {
+     });
+   }
+ 
+-  const int64_t now_ms = clock_->CurrentTimeMs();
+   if (now_ms - last_video_send_diag_ms_ >= 1000) {
+     last_video_send_diag_ms_ = now_ms;
+     std::shared_lock<std::shared_mutex> lock(stream_senders_mutex_);
+@@ -4542,13 +4616,20 @@ bool IceTransportController::Process() {
+       context->last_diag_capture_total = capture_total;
+       context->last_diag_pacer_rejected_total = pacer_rejected_total;
+       context->last_diag_encode_queue_dropped_total = encode_dropped_total;
++      const size_t max_frame_bytes = context->diag_max_frame_bytes;
++      const size_t max_keyframe_bytes = context->diag_max_keyframe_bytes;
++      const int keyframe_count = context->diag_keyframe_count;
++      context->diag_max_frame_bytes = 0;
++      context->diag_max_keyframe_bytes = 0;
++      context->diag_keyframe_count = 0;
+       LOG_INFO(
+           "Video send state: channel={} bwe_target_bps={} available_bps={} "
+           "video_budget_bps={} fec_media_bps={} applied_encoder_bps={} "
+           "desired_encoder_bps={} encoded_bps={} cwnd_ratio={} input_fps={} "
+           "encoded_fps={} capture_fps={} pacer_rejected_1s={} "
+           "encq_dropped_1s={} rate_dropped={} send_dropped={} "
+-          "fec_ratio={:.2f} qp={}",
++          "fec_ratio={:.2f} qp={} max_frame_bytes={} max_key_bytes={} "
++          "keyframes_1s={}",
+           channel_name, target_bitrate_, available_transport_bitrate_,
+           video_transport_bitrate_bps_.load(),
+           static_cast<int64_t>(context->fec_protection.media_bitrate_bps),
+@@ -4563,7 +4644,8 @@ bool IceTransportController::Process() {
+           context->video_rate_control.rate_dropped_frames(),
+           context->video_rate_control.cwnd_dropped_frames(),
+           context->fec_protection.source_ratio,
+-          context->last_encoder_quality_stats.qp);
++          context->last_encoder_quality_stats.qp, max_frame_bytes,
++          max_keyframe_bytes, keyframe_count);
+     }
+   }
+ 
