@@ -1,0 +1,26 @@
+diff --git a/src/transport/ice_transport_controller.h b/src/transport/ice_transport_controller.h
+index 1838410..da56359 100644
+--- a/src/transport/ice_transport_controller.h
++++ b/src/transport/ice_transport_controller.h
+@@ -349,6 +349,9 @@ class IceTransportController
+     uint64_t last_diag_capture_total = 0;
+     uint64_t last_diag_pacer_rejected_total = 0;
+     uint64_t last_diag_encode_queue_dropped_total = 0;
++    size_t diag_max_frame_bytes = 0;
++    size_t diag_max_keyframe_bytes = 0;
++    int diag_keyframe_count = 0;
+     int64_t frame_admission_window_started_ms = 0;
+     uint64_t frame_admission_window_capture_start = 0;
+     uint64_t frame_admission_window_pacer_rejected_start = 0;
+@@ -617,6 +620,11 @@ class IceTransportController
+   // Physical viewport bound for this peer; guarded by stream_senders_mutex_.
+   int video_resolution_width_ = 0;
+   int video_resolution_height_ = 0;
++  bool video_resolution_initialized_ = false;
++  bool video_resolution_pending_ = false;
++  int pending_video_resolution_width_ = 0;
++  int pending_video_resolution_height_ = 0;
++  int64_t pending_video_resolution_since_ms_ = 0;
+   MiniRtcVideoQuality video_quality_;
+ 
+   std::vector<uint8_t> local_key_;
