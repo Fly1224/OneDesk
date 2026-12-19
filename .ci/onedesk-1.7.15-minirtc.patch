@@ -60,6 +60,37 @@ index 3efb7ce..bdde7c5 100644
  
    NV_ENC_RECONFIGURE_PARAMS reconfig_params;
    memset(&reconfig_params, 0, sizeof(reconfig_params));
+@@ -31,8 +31,12 @@
+ namespace minirtc {
+ namespace {
+ 
+-constexpr int64_t kDesktopPacerQueueLimitMs = 100;
+-constexpr int64_t kDesktopFrameAdmissionQueueMs = 80;
++// Allow one normal keyframe/resolution IDR (capped by the NVENC VBV budget)
++// to drain without rejecting the following delta frames for ~0.5 s. Steady
++// state queue time remains a few ms; only the frame carrying an IDR briefly
++// builds the queue (bounded below ~140 ms at the 930 kbps path cap).
++constexpr int64_t kDesktopPacerQueueLimitMs = 180;
++constexpr int64_t kDesktopFrameAdmissionQueueMs = 140;
+ // Rolling window shared by the encode queue delay and the encode stage timings
+ // below. File scope so the capture-side copy, which is measured before the
+ // frame reaches the encode queue, can use the same window.
+@@ -2192,6 +2196,15 @@ int IceTransportController::OnVideoEncoded(
+     context->last_active_time = clock_->CurrentTimeMs();
+     const bool keyframe =
+         encoded_frame.FrameType() == VideoFrameType::kVideoFrameKey;
++    if (encoded_frame.Size() > context->diag_max_frame_bytes) {
++      context->diag_max_frame_bytes = encoded_frame.Size();
++    }
++    if (keyframe) {
++      ++context->diag_keyframe_count;
++      if (encoded_frame.Size() > context->diag_max_keyframe_bytes) {
++        context->diag_max_keyframe_bytes = encoded_frame.Size();
++      }
++    }
+     size_t budget = context->keyframe_size_budget_bytes;
+     if (context->discarded_keyframe_capture_us > 0 &&
+         encoded_frame.CapturedTimestamp() > 0 &&
 @@ -3054,16 +3067,21 @@ int IceTransportController::UpdateVideoResolution(int width, int height) {
        !((width == 0 && height == 0) ||
          (width >= 2 && height >= 2 && width <= 16384 && height <= 16384)))
