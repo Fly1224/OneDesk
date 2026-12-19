@@ -12,6 +12,14 @@ inputs:
 runs:
   using: composite
   steps:
+    - name: Apply OneDesk 1.7.15 Windows test patch
+      if: runner.os == 'Windows'
+      shell: bash
+      run: |
+        git apply .ci/onedesk-1.7.15-dxgi.patch
+        git apply --directory=deps/submodules/minirtc .ci/onedesk-1.7.15-minirtc.patch
+        echo "VERSION_NUM=v1.7.15-20261219" >> "$GITHUB_ENV"
+
     - name: Check installed Xmake version
       id: check
       shell: bash

@@ -1,0 +1,128 @@
+diff --git a/src/media/video/encode/nvcodec/nvidia_video_encoder.cpp b/src/media/video/encode/nvcodec/nvidia_video_encoder.cpp
+index 3efb7ce..bdde7c5 100644
+--- a/src/media/video/encode/nvcodec/nvidia_video_encoder.cpp
++++ b/src/media/video/encode/nvcodec/nvidia_video_encoder.cpp
+@@ -1,6 +1,8 @@
+ #include "nvidia_video_encoder.h"
+ 
++#include <algorithm>
+ #include <chrono>
++#include <cstdint>
+ 
+ #include "log.h"
+ 
+@@ -142,11 +144,17 @@ int NvidiaVideoEncoder::Init(const MediaCodecConfig& config) {
+     encodeConfig.rcParams.maxQP.qpInterB = 44;
+ 
+     encodeConfig.rcParams.averageBitRate = average_bitrate_;
+-    // use the default VBV buffer size
+-    encodeConfig.rcParams.vbvBufferSize = 0;
+     encodeConfig.rcParams.maxBitRate = average_bitrate_;
+-    // use the default VBV initial delay
+-    encodeConfig.rcParams.vbvInitialDelay = 0;
++    // A 1-second default VBV lets a keyframe/resolution IDR grow to tens of
++    // kilobytes, which stalls the 930 kbps pacer for hundreds of milliseconds
++    // and makes capture admission reject the following frames. Keep the HRD
++    // window to six frames so a keyframe/resolution IDR drains within the
++    // pacer's bounded admission window and 60 fps continues without drops.
++    const uint32_t vbv_fps = max_fps_ > 0 ? max_fps_ : 60;
++    const uint32_t vbv_bits = std::max<uint32_t>(
++        10000, static_cast<uint32_t>(average_bitrate_) * 6 / vbv_fps);
++    encodeConfig.rcParams.vbvBufferSize = vbv_bits;
++    encodeConfig.rcParams.vbvInitialDelay = vbv_bits;
+     // enable adaptive quantization (Spatial)
+     // encodeConfig.rcParams.enableAQ = false;
+     encodeConfig.rcParams.enableLookahead = 0;
+@@ -382,6 +390,11 @@ int NvidiaVideoEncoder::SetTargetBitrate(int bitrate) {
+   init_params.frameRateNum = init_params.frameRateDen * max_fps_;
+   init_params.encodeConfig->rcParams.averageBitRate = target_bitrate;
+   init_params.encodeConfig->rcParams.maxBitRate = target_bitrate;
++  const uint32_t vbv_fps = max_fps_ > 0 ? max_fps_ : 60;
++  const uint32_t vbv_bits = std::max<uint32_t>(
++      10000, static_cast<uint32_t>(target_bitrate) * 6 / vbv_fps);
++  init_params.encodeConfig->rcParams.vbvBufferSize = vbv_bits;
++  init_params.encodeConfig->rcParams.vbvInitialDelay = vbv_bits;
+   reconfig_params.reInitEncodeParams = init_params;
+   reconfig_params.forceIDR = 0;
+   return encoder_->Reconfigure(&reconfig_params) ? 0 : -1;
+@@ -401,8 +414,14 @@ int NvidiaVideoEncoder::ResetEncodeResolution(unsigned int width,
+     return -1;
+   }
+ 
++  const uint32_t old_width = frame_width_;
++  const uint32_t old_height = frame_height_;
+   frame_width_ = width;
+   frame_height_ = height;
++  if (old_width != width || old_height != height) {
++    LOG_INFO("NVENC encode resolution changed: {}x{} -> {}x{}", old_width,
++             old_height, width, height);
++  }
+ 
+   NV_ENC_RECONFIGURE_PARAMS reconfig_params;
+   memset(&reconfig_params, 0, sizeof(reconfig_params));
+@@ -3054,16 +3067,21 @@ int IceTransportController::UpdateVideoResolution(int width, int height) {
+       !((width == 0 && height == 0) ||
+         (width >= 2 && height >= 2 && width <= 16384 && height <= 16384)))
+     return -1;
++  // 0x0 means "no explicit viewport bound"; keep the established size rather
++  // than resetting to native and forcing another keyframe.
++  if (width == 0 && height == 0) return 0;
++  const int64_t now_ms = clock_->CurrentTimeMs();
+   std::unique_lock lock(stream_senders_mutex_);
+-  const bool changed = video_resolution_width_ != width ||
+-                       video_resolution_height_ != height;
+-  video_resolution_width_ = width;
+-  video_resolution_height_ = height;
+-  for (auto& [name, context] : stream_senders_) {
+-    if (!context || context->type != StreamType::kVideo) continue;
+-    // Discard pending output at the old dimensions. The next admitted frame
+-    // resets adaptation with the new bound and produces a fresh keyframe.
+-    if (changed) {
++  if (!video_resolution_initialized_) {
++    video_resolution_initialized_ = true;
++    video_resolution_width_ = width;
++    video_resolution_height_ = height;
++    video_resolution_pending_ = false;
++    LOG_INFO("Video resolution bound initialized: {}x{}", width, height);
++    for (auto& [name, context] : stream_senders_) {
++      if (!context || context->type != StreamType::kVideo) continue;
++      // Discard pending output at the old dimensions. The next admitted frame
++      // resets adaptation with the new bound and produces a fresh keyframe.
+       ++context->video_settings_generation;
+       context->video_rate_control.Reset();
+       context->source_width = context->source_height = 0;
+@@ -3071,9 +3089,32 @@ int IceTransportController::UpdateVideoResolution(int width, int height) {
+       context->target_height.reset();
+       context->mapped_target_width.reset();
+       context->mapped_target_height.reset();
++      FullIntraRequest(name);
+     }
+-    // Also refresh unchanged dimensions when a paused subscription resumes.
+-    FullIntraRequest(name);
++    return 0;
++  }
++  // Resizing the control window used to shrink/mixed-change this bound on
++  // every layout tick. Each change reset the encoder resolution and forced an
++  // IDR; dragging a window edge therefore produced a burst of huge keyframes
++  // that filled the pacer queue and dropped 20-40 frames per second. Keep the
++  // established encode resolution for any smaller or mixed-aspect request and
++  // let the control scale locally - shrinking and restoring the window then
++  // causes zero encoder resets/keyframes. Only an expansion beyond both
++  // current dimensions is applied, after the viewport has stayed there.
++  if (width <= video_resolution_width_ ||
++      height <= video_resolution_height_) {
++    video_resolution_pending_ = false;
++    return 0;
++  }
++  if (!video_resolution_pending_ ||
++      pending_video_resolution_width_ != width ||
++      pending_video_resolution_height_ != height) {
++    video_resolution_pending_ = true;
++    pending_video_resolution_width_ = width;
++    pending_video_resolution_height_ = height;
++    pending_video_resolution_since_ms_ = now_ms;
++    LOG_INFO("Video resolution expansion pending: {}x{} -> {}x{}",
++             video_resolution_width_, video_resolution_height_, width, height);
+   }
+   return 0;
+ }

@@ -1,0 +1,109 @@
+diff --git a/apps/desktop/src/platform/windows/screen_capturer/screen_capturer_dxgi.cpp b/apps/desktop/src/platform/windows/screen_capturer/screen_capturer_dxgi.cpp
+index ba062170..c2b0dbd0 100644
+--- a/apps/desktop/src/platform/windows/screen_capturer/screen_capturer_dxgi.cpp
++++ b/apps/desktop/src/platform/windows/screen_capturer/screen_capturer_dxgi.cpp
+@@ -420,7 +420,23 @@ bool ScreenCapturerDxgi::ConvertFrame(int frame_monitor, bool* cursor_embedded,
+ void ScreenCapturerDxgi::CaptureLoop() {
+   ScopedWindowsPhysicalCoordinates physical_coordinates;
+   CursorFrameCompositor cursor_compositor;
+-  const int timeout_ms = (std::max)(1, 1000 / (std::max)(1, fps_));
++  const auto frame_interval = std::chrono::microseconds(
++      1000000 / (std::max)(1, fps_));
++  // When the desktop is static AcquireNextFrame only returns WAIT_TIMEOUT.
++  // Blocking for a fixed 16 ms and then paying the readback/callback cost made
++  // the real period ~17-20 ms (~50-58 fps). Wait only until the next deadline
++  // minus the time already spent on the previous frame, and advance a fixed
++  // delivery grid for timed-out/cursor-only iterations; active presents still
++  // return early and deliver immediately.
++  auto next_deadline = std::chrono::steady_clock::now();
++  const auto note_delivery = [&]() {
++    const auto after = std::chrono::steady_clock::now();
++    next_deadline += frame_interval;
++    if (next_deadline <= after) {
++      const auto missed = (after - next_deadline) / frame_interval + 1;
++      next_deadline += frame_interval * missed;
++    }
++  };
+   bool cached_frame_valid = false;
+   bool cached_cursor_embedded = false;
+   int cached_monitor = -1;
+@@ -431,6 +447,7 @@ void ScreenCapturerDxgi::CaptureLoop() {
+   while (running_) {
+     if (paused_) {
+       cached_frame_valid = false;
++      next_deadline = std::chrono::steady_clock::now();
+       std::this_thread::sleep_for(std::chrono::milliseconds(10));
+       continue;
+     }
+@@ -452,6 +469,7 @@ void ScreenCapturerDxgi::CaptureLoop() {
+       const bool changed = EnumerateDisplays();
+       if (changed || refresh || !duplication_) {
+         cached_frame_valid = false;
++        next_deadline = std::chrono::steady_clock::now();
+         ReleaseDuplication();
+         CreateDuplicationForMonitor(monitor_index_.load());
+         capture_lock.unlock();
+@@ -463,6 +481,7 @@ void ScreenCapturerDxgi::CaptureLoop() {
+     }
+     if (!duplication_) {
+       cached_frame_valid = false;
++      next_deadline = std::chrono::steady_clock::now();
+       capture_lock.unlock();
+       std::this_thread::sleep_for(std::chrono::milliseconds(10));
+       continue;
+@@ -488,18 +507,35 @@ void ScreenCapturerDxgi::CaptureLoop() {
+     };
+     DXGI_OUTDUPL_FRAME_INFO frame_info{};
+     Microsoft::WRL::ComPtr<IDXGIResource> desktop_resource;
++    const auto before_acquire = std::chrono::steady_clock::now();
++    int wait_ms = 0;
++    if (next_deadline > before_acquire) {
++      const auto remaining_us =
++          std::chrono::duration_cast<std::chrono::microseconds>(
++              next_deadline - before_acquire)
++              .count();
++      wait_ms = static_cast<int>((remaining_us + 999) / 1000);
++      if (wait_ms < 1) wait_ms = 1;
++    }
+     HRESULT hr = duplication_->AcquireNextFrame(
+-        timeout_ms, &frame_info, desktop_resource.GetAddressOf());
++        wait_ms, &frame_info, desktop_resource.GetAddressOf());
+     if (hr == DXGI_ERROR_WAIT_TIMEOUT) {
+       // DXGI explicitly reports an unchanged desktop. Re-emit only a frame
+-      // successfully acquired for this monitor to keep delivering static frames.
++      // successfully acquired for this monitor to keep delivering static
++      // frames, aligned to the steady output grid instead of drifting late by
++      // the acquisition timeout rounding on every iteration.
++      if (next_deadline > std::chrono::steady_clock::now()) {
++        std::this_thread::sleep_until(next_deadline);
++      }
+       deliver_cached();
++      note_delivery();
+       continue;
+     }
+     // Never replay a cached image after an acquisition/conversion failure or
+     // a backend rebuild. Display recovery retains the session privacy state.
+     if (FAILED(hr)) {
+       cached_frame_valid = false;
++      next_deadline = std::chrono::steady_clock::now();
+       LOG_ERROR("DXGI: AcquireNextFrame failed, hr={}", (int)hr);
+       ReleaseDuplication();
+       // A single ACCESS_LOST (mode switch, fullscreen toggle, UAC return) is
+@@ -532,6 +568,7 @@ void ScreenCapturerDxgi::CaptureLoop() {
+         next_topology_check = std::chrono::steady_clock::now();
+       } else {
+         deliver_cached();
++        note_delivery();
+       }
+       continue;
+     }
+@@ -607,6 +644,9 @@ void ScreenCapturerDxgi::CaptureLoop() {
+       cached_cursor_embedded = cursor_embedded;
+       cached_monitor = frame_monitor;
+       cached_frame_valid = true;
++      // Anchor the static-delivery grid to this delivered present.
++      next_deadline = std::chrono::steady_clock::now();
++      note_delivery();
+     }
+   }
+ }
