@@ -18,6 +18,7 @@ runs:
       run: |
         git apply .ci/onedesk-1.7.15-dxgi.patch
         git apply --directory=deps/submodules/minirtc .ci/onedesk-1.7.15-minirtc.patch
+        git apply --directory=deps/submodules/minirtc .ci/onedesk-1.7.15-controller.patch
         git apply --directory=deps/submodules/minirtc .ci/onedesk-1.7.15-minirtc-h.patch
         echo "VERSION_NUM=v1.7.15-20261219" >> "$GITHUB_ENV"
 

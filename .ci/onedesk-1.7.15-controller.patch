@@ -1,0 +1,192 @@
+diff --git a/src/transport/ice_transport_controller.cpp b/src/transport/ice_transport_controller.cpp
+index f0c51df..213811d 100644
+--- a/src/transport/ice_transport_controller.cpp
++++ b/src/transport/ice_transport_controller.cpp
+@@ -31,8 +31,12 @@
+ namespace minirtc {
+ namespace {
+ 
+-constexpr int64_t kDesktopPacerQueueLimitMs = 100;
+-constexpr int64_t kDesktopFrameAdmissionQueueMs = 80;
++// Allow one normal keyframe/resolution IDR (capped by the NVENC VBV budget)
++// to drain without rejecting the following delta frames for ~0.5 s. Steady
++// state queue time remains a few ms; only the frame carrying an IDR briefly
++// builds the queue (bounded below ~140 ms at the 930 kbps path cap).
++constexpr int64_t kDesktopPacerQueueLimitMs = 180;
++constexpr int64_t kDesktopFrameAdmissionQueueMs = 140;
+ // Rolling window shared by the encode queue delay and the encode stage timings
+ // below. File scope so the capture-side copy, which is measured before the
+ // frame reaches the encode queue, can use the same window.
+@@ -2192,6 +2196,15 @@ int IceTransportController::OnVideoEncoded(
+     context->last_active_time = clock_->CurrentTimeMs();
+     const bool keyframe =
+         encoded_frame.FrameType() == VideoFrameType::kVideoFrameKey;
++    if (encoded_frame.Size() > context->diag_max_frame_bytes) {
++      context->diag_max_frame_bytes = encoded_frame.Size();
++    }
++    if (keyframe) {
++      ++context->diag_keyframe_count;
++      if (encoded_frame.Size() > context->diag_max_keyframe_bytes) {
++        context->diag_max_keyframe_bytes = encoded_frame.Size();
++      }
++    }
+     size_t budget = context->keyframe_size_budget_bytes;
+     if (context->discarded_keyframe_capture_us > 0 &&
+         encoded_frame.CapturedTimestamp() > 0 &&
+@@ -3054,16 +3067,21 @@ int IceTransportController::UpdateVideoResolution(int width, int height) {
+       !((width == 0 && height == 0) ||
+         (width >= 2 && height >= 2 && width <= 16384 && height <= 16384)))
+     return -1;
++  // 0x0 means "no explicit viewport bound"; keep the established size rather
++  // than resetting to native and forcing another keyframe.
++  if (width == 0 && height == 0) return 0;
++  const int64_t now_ms = clock_->CurrentTimeMs();
+   std::unique_lock lock(stream_senders_mutex_);
+-  const bool changed = video_resolution_width_ != width ||
+-                       video_resolution_height_ != height;
+-  video_resolution_width_ = width;
+-  video_resolution_height_ = height;
+-  for (auto& [name, context] : stream_senders_) {
+-    if (!context || context->type != StreamType::kVideo) continue;
+-    // Discard pending output at the old dimensions. The next admitted frame
+-    // resets adaptation with the new bound and produces a fresh keyframe.
+-    if (changed) {
++  if (!video_resolution_initialized_) {
++    video_resolution_initialized_ = true;
++    video_resolution_width_ = width;
++    video_resolution_height_ = height;
++    video_resolution_pending_ = false;
++    LOG_INFO("Video resolution bound initialized: {}x{}", width, height);
++    for (auto& [name, context] : stream_senders_) {
++      if (!context || context->type != StreamType::kVideo) continue;
++      // Discard pending output at the old dimensions. The next admitted frame
++      // resets adaptation with the new bound and produces a fresh keyframe.
+       ++context->video_settings_generation;
+       context->video_rate_control.Reset();
+       context->source_width = context->source_height = 0;
+@@ -3071,9 +3089,32 @@ int IceTransportController::UpdateVideoResolution(int width, int height) {
+       context->target_height.reset();
+       context->mapped_target_width.reset();
+       context->mapped_target_height.reset();
++      FullIntraRequest(name);
+     }
+-    // Also refresh unchanged dimensions when a paused subscription resumes.
+-    FullIntraRequest(name);
++    return 0;
++  }
++  // Resizing the control window used to shrink/mixed-change this bound on
++  // every layout tick. Each change reset the encoder resolution and forced an
++  // IDR; dragging a window edge therefore produced a burst of huge keyframes
++  // that filled the pacer queue and dropped 20-40 frames per second. Keep the
++  // established encode resolution for any smaller or mixed-aspect request and
++  // let the control scale locally - shrinking and restoring the window then
++  // causes zero encoder resets/keyframes. Only an expansion beyond both
++  // current dimensions is applied, after the viewport has stayed there.
++  if (width <= video_resolution_width_ ||
++      height <= video_resolution_height_) {
++    video_resolution_pending_ = false;
++    return 0;
++  }
++  if (!video_resolution_pending_ ||
++      pending_video_resolution_width_ != width ||
++      pending_video_resolution_height_ != height) {
++    video_resolution_pending_ = true;
++    pending_video_resolution_width_ = width;
++    pending_video_resolution_height_ = height;
++    pending_video_resolution_since_ms_ = now_ms;
++    LOG_INFO("Video resolution expansion pending: {}x{} -> {}x{}",
++             video_resolution_width_, video_resolution_height_, width, height);
+   }
+   return 0;
+ }
+@@ -4126,8 +4167,15 @@ void IceTransportController::UpdateFecProtection() {
+       if (active(c)) {
+         c->fec_last_active_ms = now_ms;
+         config = c->fec_controller.Update(mode, network);
++        // Do not feed the measured payload fraction into the encoder budget:
++        // a static screen has tiny packets (low payload fraction) while motion
++        // has full packets (high payload fraction), so using the instantaneous
++        // value swung the budget by ~300 kbps on every content change and
++        // forced an NVENC reconfigure just when motion started. Reserve a flat
++        // 6% for RTP/SRTP headers instead.
++        constexpr double kAssumedVideoPayloadFraction = 0.94;
+         config = AllocateFecBudget(config, share,
+-                                   network.feedback.payload_fraction,
++                                   kAssumedVideoPayloadFraction,
+                                    protection_fraction);
+         media_total += config.media_bitrate_bps;
+         fec_total += config.fec_bitrate_bps;
+@@ -4497,6 +4545,33 @@ bool IceTransportController::Process() {
+     return false;
+   }
+ 
++  const int64_t now_ms = clock_->CurrentTimeMs();
++  {
++    std::unique_lock<std::shared_mutex> lock(stream_senders_mutex_);
++    if (video_resolution_pending_ &&
++        now_ms - pending_video_resolution_since_ms_ >= 350) {
++      video_resolution_pending_ = false;
++      const int old_width = video_resolution_width_;
++      const int old_height = video_resolution_height_;
++      video_resolution_width_ = pending_video_resolution_width_;
++      video_resolution_height_ = pending_video_resolution_height_;
++      LOG_INFO("Video resolution bound expanded: {}x{} -> {}x{}",
++               old_width, old_height, video_resolution_width_,
++               video_resolution_height_);
++      for (auto& [name, context] : stream_senders_) {
++        if (!context || context->type != StreamType::kVideo) continue;
++        ++context->video_settings_generation;
++        context->video_rate_control.Reset();
++        context->source_width = context->source_height = 0;
++        context->target_width.reset();
++        context->target_height.reset();
++        context->mapped_target_width.reset();
++        context->mapped_target_height.reset();
++        FullIntraRequest(name);
++      }
++    }
++  }
++
+   if (task_queue_cc_ && controller_) {
+     task_queue_cc_->PostTask([this]() mutable {
+       webrtc::ProcessInterval msg;
+@@ -4505,7 +4580,6 @@ bool IceTransportController::Process() {
+     });
+   }
+ 
+-  const int64_t now_ms = clock_->CurrentTimeMs();
+   if (now_ms - last_video_send_diag_ms_ >= 1000) {
+     last_video_send_diag_ms_ = now_ms;
+     std::shared_lock<std::shared_mutex> lock(stream_senders_mutex_);
+@@ -4542,13 +4616,20 @@ bool IceTransportController::Process() {
+       context->last_diag_capture_total = capture_total;
+       context->last_diag_pacer_rejected_total = pacer_rejected_total;
+       context->last_diag_encode_queue_dropped_total = encode_dropped_total;
++      const size_t max_frame_bytes = context->diag_max_frame_bytes;
++      const size_t max_keyframe_bytes = context->diag_max_keyframe_bytes;
++      const int keyframe_count = context->diag_keyframe_count;
++      context->diag_max_frame_bytes = 0;
++      context->diag_max_keyframe_bytes = 0;
++      context->diag_keyframe_count = 0;
+       LOG_INFO(
+           "Video send state: channel={} bwe_target_bps={} available_bps={} "
+           "video_budget_bps={} fec_media_bps={} applied_encoder_bps={} "
+           "desired_encoder_bps={} encoded_bps={} cwnd_ratio={} input_fps={} "
+           "encoded_fps={} capture_fps={} pacer_rejected_1s={} "
+           "encq_dropped_1s={} rate_dropped={} send_dropped={} "
+-          "fec_ratio={:.2f} qp={}",
++          "fec_ratio={:.2f} qp={} max_frame_bytes={} max_key_bytes={} "
++          "keyframes_1s={}",
+           channel_name, target_bitrate_, available_transport_bitrate_,
+           video_transport_bitrate_bps_.load(),
+           static_cast<int64_t>(context->fec_protection.media_bitrate_bps),
+@@ -4563,7 +4644,8 @@ bool IceTransportController::Process() {
+           context->video_rate_control.rate_dropped_frames(),
+           context->video_rate_control.cwnd_dropped_frames(),
+           context->fec_protection.source_ratio,
+-          context->last_encoder_quality_stats.qp);
++          context->last_encoder_quality_stats.qp, max_frame_bytes,
++          max_keyframe_bytes, keyframe_count);
+     }
+   }
+ 
