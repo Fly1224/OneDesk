@@ -19,7 +19,6 @@ jobs:
         run: |
           set -euo pipefail
           ART_ID=17358193825
-          RUN_ID=50603740357
           curl -fsSL -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
             "https://api.github.com/repos/Fly1224/OneDesk/actions/artifacts/${ART_ID}/zip" -o onedesk-artifact.zip
           unzip -l onedesk-artifact.zip
@@ -33,5 +32,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          gh release view ci-1.7.16 --repo Fly1224/OneDesk >/dev/null 2>&1 || gh release create ci-1.7.16 --repo Fly1224/OneDesk --target 50603740357 --title "OneDesk 1.7.16 CI build" --notes "Temporary CI build export for local testing."
+          gh release view ci-1.7.16 --repo Fly1224/OneDesk >/dev/null 2>&1 || gh release create ci-1.7.16 --repo Fly1224/OneDesk --target bb38a9e104e261c8caf9f1c783d8765dca3bd071 --title "OneDesk 1.7.16 CI build" --notes "Temporary CI build export for local testing."
           for f in *.exe; do gh release upload ci-1.7.16 "$f" --repo Fly1224/OneDesk --clobber; done
