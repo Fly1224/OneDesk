@@ -12,7 +12,7 @@ inputs:
 runs:
   using: composite
   steps:
-    - name: Apply OneDesk 1.7.20 Windows test patches
+    - name: Apply OneDesk 1.7.21 Windows test patches
       if: runner.os == 'Windows'
       shell: bash
       run: |
@@ -31,6 +31,7 @@ runs:
             (".ci/onedesk-1.7.18-renderer.patch.gz.b64", ".ci/onedesk-1.7.18-renderer.patch"),
             (".ci/onedesk-1.7.19-minirtc.patch.gz.b64", ".ci/onedesk-1.7.19-minirtc.patch"),
             (".ci/onedesk-1.7.20-renderer.patch.gz.b64", ".ci/onedesk-1.7.20-renderer.patch"),
+            (".ci/onedesk-1.7.21-renderer.patch.gz.b64", ".ci/onedesk-1.7.21-renderer.patch"),
         ]
         for src, dst in pairs:
             with open(src, "r", encoding="ascii") as stream:
@@ -43,7 +44,8 @@ runs:
         git apply .ci/onedesk-1.7.18-renderer.patch
         git apply --directory=deps/submodules/minirtc .ci/onedesk-1.7.19-minirtc.patch
         git apply .ci/onedesk-1.7.20-renderer.patch
-        echo "VERSION_NUM=v1.7.20-20261221" >> "$GITHUB_ENV"
+        git apply .ci/onedesk-1.7.21-renderer.patch
+        echo "VERSION_NUM=v1.7.21-20261221" >> "$GITHUB_ENV"
 
     - name: Check installed Xmake version
       id: check
