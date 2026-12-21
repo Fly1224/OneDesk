@@ -1,0 +1,51 @@
+name: Export 1.7.18
+
+on:
+  push:
+    paths:
+      - '.github/export-1.7.18'
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  export:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Download artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: "50711632660"
+          ARTIFACT_NAME: onedesk-win-x64-v1.7.18-20261221
+        run: |
+          set -euo pipefail
+          curl -sSL -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/Fly1224/OneDesk/actions/runs/${RUN_ID}/artifacts?per_page=100" -o artifacts.json
+          python3 - <<'PY'
+          import json
+          import os
+          with open("artifacts.json", "r", encoding="utf-8") as stream:
+              data = json.load(stream)
+          artifacts = data.get("artifacts", [])
+          matches = [item for item in artifacts if item.get("name") == os.environ["ARTIFACT_NAME"]]
+          if len(matches) != 1:
+              raise SystemExit(f"expected one artifact named {os.environ['ARTIFACT_NAME']}, got {[item.get('name') for item in artifacts]}")
+          with open("artifact_url.txt", "w", encoding="utf-8") as stream:
+              stream.write(matches[0]["archive_download_url"])
+          print("artifact id:", matches[0]["id"], "size:", matches[0]["size_in_bytes"])
+          PY
+          curl -sSL -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" "$(cat artifact_url.txt)" -o onedesk-artifact.zip
+          unzip -l onedesk-artifact.zip
+          mkdir -p out
+          unzip -o onedesk-artifact.zip -d out
+          find out -maxdepth 4 -type f -printf '%p %s\n' || true
+          find out -type f -name '*.exe' -exec bash -c 'for f; do cp "$f" "./$(basename "$f")"; done' _ {} +
+          ls -l *.exe
+      - name: Publish release assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release view ci-1.7.18 --repo Fly1224/OneDesk >/dev/null 2>&1 || gh release create ci-1.7.18 --repo Fly1224/OneDesk --title "OneDesk 1.7.18 CI build" --notes "Temporary CI build export for local testing."
+          for f in *.exe; do gh release upload ci-1.7.18 "$f" --repo Fly1224/OneDesk --clobber; done
